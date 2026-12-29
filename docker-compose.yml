@@ -113,6 +113,7 @@ services:
     environment:
       EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://service-registry:8761/eureka/
       SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
       SPRING_MAIL_USERNAME: ${MAIL_USERNAME:?set MAIL_USERNAME in .env}
       SPRING_MAIL_PASSWORD: ${MAIL_PASSWORD:?set MAIL_PASSWORD in .env}
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/splittracker
@@ -143,6 +144,7 @@ services:
       SPRING_DATASOURCE_USERNAME: postgres
       SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}
       SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
     depends_on:
       - postgres
       - kafka

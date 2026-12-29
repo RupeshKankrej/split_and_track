@@ -9,10 +9,6 @@ spring:
       # NEW STRUCTURE: Everything moves under 'server.webflux'
       server:
         webflux:
-          discovery:
-            locator:
-              enabled: true
-              lower-case-service-id: true
           routes:
             # Route 1: Identity Service
             - id: identity-service

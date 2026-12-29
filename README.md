@@ -172,9 +172,12 @@ Content-Type: application/json
 **3. View Audit Log (Audit Service)**
 
 ```http
-GET http://localhost:8080/audit/1
+GET http://audit-service:8084/audit/1
+Authorization: Bearer <token of user 1>
 
 ```
+
+*(Only reachable inside the Docker network; the gateway has no route to it.)*
 
 ---
 
