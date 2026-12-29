@@ -11,6 +11,7 @@ import com.expense.identityservice.dto.UserDTO;
 import com.expense.identityservice.entity.User;
 import com.expense.identityservice.entity.UserStatus;
 import com.expense.identityservice.repository.UserRepository;
+import com.fasterxml.jackson.databind.ObjectMapper;
 
 @Service
 public class UserService {
@@ -22,6 +23,9 @@ public class UserService {
 
     @Autowired
     public KafkaTemplate<String, String> kafkaTemplate;
+
+    @Autowired
+    private ObjectMapper objectMapper;
 
     private static final String TOPIC = "user-invite-topic";
 
@@ -51,7 +55,10 @@ public class UserService {
 
         User savedUser = userRepo.save(newUser);
 
-        String message = String.format("{\"email:\"%s\", \"name\":\"%s\"}", email, name);
+        String message = objectMapper.createObjectNode()
+                .put("email", savedUser.getEmail())
+                .put("name", savedUser.getName())
+                .toString();
         kafkaTemplate.send(TOPIC, message);
 
         return mapToDTO(savedUser);

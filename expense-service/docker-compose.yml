@@ -7,7 +7,7 @@ services:
     container_name: splitwise-db
     environment:
       POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: REMOVED
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}
       POSTGRES_DB: splittracker
     ports:
       - "5433:5432"
@@ -28,8 +28,9 @@ services:
       # OVERRIDE application.properties settings for Docker
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres-db:5432/splittracker
       SPRING_DATASOURCE_USERNAME: postgres
-      SPRING_DATASOURCE_PASSWORD: REMOVED
+      SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}
       SPRING_JPA_HIBERNATE_DDL_AUTO: update
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
     networks:
       - split-network
 

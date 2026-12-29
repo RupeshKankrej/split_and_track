@@ -80,7 +80,16 @@ cd split-tracker
 
 ```
 
-### 2. Run with Docker Compose
+### 2. Set the passwords and keys
+
+```bash
+cp .env.example .env
+```
+
+Fill in every value in `.env`. Git ignores this file; never commit it.
+`docker-compose` reads it by itself. To run a service without Docker, set the same variables in your shell.
+
+### 3. Run with Docker Compose
 
 ```bash
 docker-compose up --build -d
@@ -89,7 +98,7 @@ docker-compose up --build -d
 
 *Wait for a few minutes for the images to build and services to register.*
 
-### 3. Verify Deployment
+### 4. Verify Deployment
 
 * **Service Registry (Eureka):** Visit `http://localhost:8761`. You should see `IDENTITY-SERVICE`, `EXPENSE-SERVICE`, etc., registered.
 * **Zipkin (Tracing):** Visit `http://localhost:9411` to view trace dashboards.
