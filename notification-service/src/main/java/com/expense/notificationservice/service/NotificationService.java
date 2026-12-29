@@ -83,11 +83,11 @@ public class NotificationService {
     @KafkaListener(topics = "group-add-topic", groupId = "notification-group")
     public void handleGroupAddEvent(String message) {
         try {
-            Map<String, String> payload = objectMapper.readValue(message, Map.class);
+            Map<String, Object> payload = objectMapper.readValue(message, Map.class);
             Long targetUserId = Long.valueOf(payload.get("targetUserId").toString());
-            String name = payload.get("name");
-            String groupName = payload.get("groupName");
-            String addedBy = payload.get("addedBy");
+            String name = (String) payload.get("name");
+            String groupName = (String) payload.get("groupName");
+            String addedBy = (String) payload.get("addedBy");
 
             DeviceToken deviceToken = deviceTokenRepository.findById(targetUserId).orElse(null);
 
