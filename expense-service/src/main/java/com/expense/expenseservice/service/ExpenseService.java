@@ -13,9 +13,11 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 import com.expense.expenseservice.client.UserClient;
 import com.expense.expenseservice.dto.BalanceDTO;
@@ -46,6 +48,36 @@ public class ExpenseService {
     @Autowired
     private KafkaTemplate<String, String> kafkaTemplate;
 
+    public void requireSelf(Long callerId, Long userId) {
+        if (!callerId.equals(userId))
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+    }
+
+    // 404, not 403: the app signs the user out on 403, and outsiders shouldn't learn what exists.
+    public Group requireMember(Long callerId, Long groupId) {
+        return groupRepository.findById(groupId)
+                .filter(g -> g.getMemberIds().contains(callerId))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+    }
+
+    /** Group expenses belong to the group's members, others to the payer and the people sharing them. */
+    private Expenses requireExpense(Long callerId, Long expenseId) {
+        Expenses expense = expenseRepository.findById(expenseId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        if (expense.getGroup() != null)
+            requireMember(callerId, expense.getGroup().getId());
+        else if (!callerId.equals(expense.getPaidByUserId())
+                && !expenseSplitRepository.existsByExpenseIdAndUserId(expenseId, callerId))
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        return expense;
+    }
+
+    private void requireSplitsInGroup(Group group, List<SplitDefinition> splits) {
+        for (SplitDefinition split : splits)
+            if (!group.getMemberIds().contains(split.getUserId()))
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+    }
+
     private Map<Long, UserDTO> fetchUserMap(Set<Long> userIds) {
         if (userIds.isEmpty())
             return Collections.emptyMap();
@@ -74,7 +106,7 @@ public class ExpenseService {
     }
 
     @Transactional
-    public void addExpense(ExpenseRequestDTO request) {
+    public void addExpense(Long callerId, ExpenseRequestDTO request) {
 
         Expenses expense = new Expenses();
         expense.setDescription(request.getDescription());
@@ -83,8 +115,13 @@ public class ExpenseService {
         expense.setCreatedAt(LocalDateTime.now());
         expense.setCategory(request.getCategory() != null ? request.getCategory() : "Other");
         if (request.getGroupId() != null) {
-            Group group = groupRepository.findById(request.getGroupId()).orElse(null);
+            Group group = requireMember(callerId, request.getGroupId());
+            if (!group.getMemberIds().contains(request.getUserId()))
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+            requireSplitsInGroup(group, request.getSplits());
             expense.setGroup(group);
+        } else {
+            requireSelf(callerId, request.getUserId());
         }
         expense = expenseRepository.save(expense);
 
@@ -242,15 +279,17 @@ public class ExpenseService {
     }
 
     @Transactional
-    public void deleteExpense(Long expenseId) {
+    public void deleteExpense(Long callerId, Long expenseId) {
+        requireExpense(callerId, expenseId);
         expenseSplitRepository.deleteByExpenseId(expenseId);
         expenseRepository.deleteById(expenseId);
     }
 
     @Transactional
-    public void updateExpense(Long expenseId, ExpenseRequestDTO request) {
-        Expenses expense = expenseRepository.findById(expenseId)
-                .orElseThrow(() -> new RuntimeException("Expense not found"));
+    public void updateExpense(Long callerId, Long expenseId, ExpenseRequestDTO request) {
+        Expenses expense = requireExpense(callerId, expenseId);
+        if (expense.getGroup() != null)
+            requireSplitsInGroup(expense.getGroup(), request.getSplits());
 
         expense.setDescription(request.getDescription());
         expense.setTotalAmount(request.getAmount());
@@ -273,9 +312,8 @@ public class ExpenseService {
         }
     }
 
-    public ExpenseDetailResponseDTO getExpenseDetails(Long expenseId) {
-        Expenses expense = expenseRepository.findById(expenseId)
-                .orElseThrow(() -> new RuntimeException("Expense not found"));
+    public ExpenseDetailResponseDTO getExpenseDetails(Long callerId, Long expenseId) {
+        Expenses expense = requireExpense(callerId, expenseId);
 
         // Fetch Splits
         List<ExpenseSplit> splits = expenseSplitRepository.findAll().stream()

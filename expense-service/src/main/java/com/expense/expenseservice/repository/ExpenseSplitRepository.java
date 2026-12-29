@@ -32,6 +32,8 @@ public interface ExpenseSplitRepository extends JpaRepository<ExpenseSplit, Long
             "GROUP BY e.category")
     List<CategorySpendDTO> findSpendByCategory(@Param("userId") Long userId);
 
+    boolean existsByExpenseIdAndUserId(Long expenseId, Long userId);
+
     @Modifying
     @Transactional
     @Query("DELETE FROM ExpenseSplit s WHERE s.expense.id = :expenseId")

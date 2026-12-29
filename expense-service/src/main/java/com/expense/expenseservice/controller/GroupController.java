@@ -15,6 +15,7 @@ import com.expense.expenseservice.dto.UserDTO;
 import com.expense.expenseservice.entity.Group;
 import com.expense.expenseservice.repository.GroupRepository;
 import com.expense.expenseservice.service.ExpenseService;
+import com.fasterxml.jackson.databind.ObjectMapper;
 
 @RestController
 @RequestMapping("/api/groups")
@@ -32,10 +33,15 @@ public class GroupController {
     @Autowired
     private KafkaTemplate<String, String> kafkaTemplate;
 
+    @Autowired
+    private ObjectMapper objectMapper;
+
     @PostMapping("/create")
-    public ResponseEntity<Group> createGroup(@RequestBody Map<String, Object> payload) {
+    public ResponseEntity<Group> createGroup(@RequestAttribute Long callerId,
+            @RequestBody Map<String, Object> payload) {
         String name = (String) payload.get("name");
         Long adminId = ((Number) payload.get("userId")).longValue();
+        expenseService.requireSelf(callerId, adminId);
 
         Group group = new Group();
         group.setName(name);
@@ -62,21 +68,21 @@ public class GroupController {
         for (UserDTO member : members) {
             if (member.getId().equals(adminId))
                 continue;
-            String name1 = member.getName();
-            String groupName = savedGroup.getName();
-            String json = String.format(
-                    "{\"name\": \"%s\", \"groupName\": \"%s\", \"addedBy\": \"%s\" \"targetUserId\": %d}",
-                    name1,
-                    groupName,
-                    admin.getName(), member.getId());
+            String json = objectMapper.createObjectNode()
+                    .put("name", member.getName())
+                    .put("groupName", savedGroup.getName())
+                    .put("addedBy", admin.getName())
+                    .put("targetUserId", member.getId())
+                    .toString();
             kafkaTemplate.send("group-add-topic", json);
         }
         return ResponseEntity.ok(savedGroup);
     }
 
     @PostMapping("/{groupId}/addMembers")
-    public ResponseEntity<Group> addMembers(@PathVariable Long groupId, @RequestBody Map<String, String> payload) {
-        Group group = groupRepo.findById(groupId).orElseThrow();
+    public ResponseEntity<Group> addMembers(@RequestAttribute Long callerId, @PathVariable Long groupId,
+            @RequestBody Map<String, String> payload) {
+        Group group = expenseService.requireMember(callerId, groupId);
 
         String email = payload.get("email");
         String name = payload.get("name");
@@ -91,20 +97,21 @@ public class GroupController {
     }
 
     @GetMapping("/user/{userId}")
-    public ResponseEntity<List<Group>> getMyGroups(@PathVariable Long userId) {
-
+    public ResponseEntity<List<Group>> getMyGroups(@RequestAttribute Long callerId, @PathVariable Long userId) {
+        expenseService.requireSelf(callerId, userId);
         return ResponseEntity.ok(groupRepo.findGroupsByMemberId(userId));
     }
 
     @GetMapping("/{groupId}")
-    public ResponseEntity<Group> getGroup(@PathVariable Long groupId) {
-        Group group = groupRepo.findById(groupId).orElseThrow();
-        return ResponseEntity.ok(group);
+    public ResponseEntity<Group> getGroup(@RequestAttribute Long callerId, @PathVariable Long groupId) {
+        return ResponseEntity.ok(expenseService.requireMember(callerId, groupId));
     }
 
     @GetMapping("/{groupId}/balances/{userId}")
-    public ResponseEntity<List<BalanceDTO>> getGroupBalances(@PathVariable("groupId") Long groupId,
-            @PathVariable("userId") Long userId) {
+    public ResponseEntity<List<BalanceDTO>> getGroupBalances(@RequestAttribute Long callerId,
+            @PathVariable("groupId") Long groupId, @PathVariable("userId") Long userId) {
+        expenseService.requireSelf(callerId, userId);
+        expenseService.requireMember(callerId, groupId);
         return ResponseEntity.ok(expenseService.getGroupBalances(groupId, userId));
     }
 }
