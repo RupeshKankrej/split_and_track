@@ -93,7 +93,8 @@ class ExpenseServiceApplicationTests {
 	}
 
 	static Map<String, Object> expense(long groupId, long payer, long debtor) {
-		return Map.of("userId", payer, "amount", 100, "description", "Dinner", "category", "Food", "groupId", groupId,
+		return Map.of("userId", payer, "amount", 100, "description", "Dinner \"at\" Goa",
+				"category", "Food", "groupId", groupId,
 				"splits", List.of(Map.of("userId", debtor, "amount", 100)));
 	}
 
@@ -207,6 +208,19 @@ class ExpenseServiceApplicationTests {
 		verify(kafka).send(eq("group-add-topic"), message.capture());
 		assertThat(json.readValue(message.getValue(), Map.class)).isEqualTo(Map.of("name", "User \"2\"",
 				"groupName", "Goa \"25\"", "addedBy", "User \"1\"", "targetUserId", 2));
+	}
+
+	@Test
+	void newExpensesAreAnnouncedWithValidJson() throws Exception {
+		ArgumentCaptor<String> message = ArgumentCaptor.forClass(String.class);
+		verify(kafka).send(eq("expense-added-topic"), message.capture());
+		assertThat(json.readValue(message.getValue(), Map.class))
+				.isEqualTo(Map.of("targetUserId", 2, "amount", 100.0, "payerName", "User \"1\""));
+
+		// The audit service reads these keys; its own test uses the same message.
+		verify(kafka).send(eq("activity-log-topic"), message.capture());
+		assertThat(json.readValue(message.getValue(), Map.class)).isEqualTo(Map.of("userId", 1,
+				"actionType", "EXPENSE_ADDED", "description", "You added'Dinner \"at\" Goa' for 100"));
 	}
 
 }

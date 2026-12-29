@@ -1,6 +1,7 @@
 package com.expense.expenseservice.service;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -33,6 +34,7 @@ import com.expense.expenseservice.entity.Group;
 import com.expense.expenseservice.repository.ExpenseRepository;
 import com.expense.expenseservice.repository.ExpenseSplitRepository;
 import com.expense.expenseservice.repository.GroupRepository;
+import com.fasterxml.jackson.databind.ObjectMapper;
 
 @Service
 public class ExpenseService {
@@ -47,6 +49,8 @@ public class ExpenseService {
     private GroupRepository groupRepository;
     @Autowired
     private KafkaTemplate<String, String> kafkaTemplate;
+    @Autowired
+    private ObjectMapper objectMapper;
 
     public void requireSelf(Long callerId, Long userId) {
         if (!callerId.equals(userId))
@@ -148,11 +152,11 @@ public class ExpenseService {
 
                 // Logic: Don't notify the payer, notify everyone else
                 if (!split.getUserId().equals(payer.getId())) {
-                    String json = String.format(
-                            "{\"targetUserId\": %d, \"amount\": %.2f, \"payerName\": \"%s\"}",
-                            split.getUserId(),
-                            split.getAmount(),
-                            payer.getName());
+                    String json = objectMapper.createObjectNode()
+                            .put("targetUserId", split.getUserId())
+                            .put("amount", split.getAmount().setScale(2, RoundingMode.HALF_UP))
+                            .put("payerName", payer.getName())
+                            .toString();
 
                     System.out.println("Attempting to send to Kafka: " + json);
                     kafkaTemplate.send("expense-added-topic", json);
@@ -169,10 +173,11 @@ public class ExpenseService {
         try {
             String description = "You added'" + request.getDescription() + "' for " + request.getAmount();
 
-            String auditJson = String.format(
-                    "{\"userId\": %d, \"action\": \"EXPENSE_ADDED\", \"description\": \"%s\"}",
-                    request.getUserId(),
-                    description);
+            String auditJson = objectMapper.createObjectNode()
+                    .put("userId", request.getUserId())
+                    .put("actionType", "EXPENSE_ADDED")
+                    .put("description", description)
+                    .toString();
 
             kafkaTemplate.send("activity-log-topic", auditJson);
             System.out.println("Sent Audit Log to Kafka");
